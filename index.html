@@ -274,6 +274,14 @@ html.noscroll,html.noscroll body{overflow:hidden}
 .mtt h3{margin:0;font-size:21px;font-weight:800;letter-spacing:-.015em}
 .mtt span{font-size:13.5px;color:var(--muted)}
 .mnow{color:var(--accent);font-weight:600;font-size:14px;margin-left:4px}
+.mfilters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:18px 0 4px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.mfilter{display:flex;flex-direction:column;gap:5px;min-width:150px;flex:1}
+.mfilter span{font-size:12px;font-weight:600;color:var(--muted)}
+.mfilter .sel{width:100%;min-height:42px;padding:8px 11px;background:var(--card2);border-radius:10px;font-size:14px}
+.mfilter .sel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mreset{min-height:42px;padding:8px 10px;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
+.mreset:hover{text-decoration:underline}
+.mresults{font-size:13px;color:var(--muted);margin:10px 0 0}
 .mtl{margin-top:14px}
 .mtabs{display:flex;gap:6px;justify-content:center;margin:12px 0 2px}
 .mtabs button{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;font-size:14.5px;font-weight:600;color:var(--muted);background:var(--card2);border:1px solid transparent;transition:background .15s,color .15s}
@@ -431,6 +439,9 @@ html.noscroll,html.noscroll body{overflow:hidden}
 @media (max-width:1000px){ .home{grid-template-columns:minmax(0,1fr)} .stats{grid-template-columns:repeat(3,1fr)} }
 @media (max-width:640px){
   .month{padding:14px 10px 6px}
+  .mfilter{min-width:calc(50% - 5px)}
+  .mfilter:last-of-type{min-width:100%}
+  .mreset{margin-left:auto}
   .mtl::before{left:61px}
   .mtl .row{grid-template-columns:48px 28px 1fr}
   .evs,.mtl .gt,.mtl .here .t{margin-left:8px}
@@ -863,38 +874,53 @@ function monthEvents(m){
 }
 function evHtml(e){
   const i = e.i;
+  const status = esc(monthStatus(e));
   let pill = '', info = '';
   // кто менял: без исполнителя, если он уже показан рядом
-  const others = (e.who||'').split(', ').filter(n=>n && !(i.dept===OUR && n===i.who));
+  const others = (e.who||'').split(', ').filter(n=>n && n!==i.who);
   const by = others.length ? (i.dept===OUR ? 'изменил(а): ' : '')+esc(others.join(', ')) : '';
-  if (e.kind==='done'){ pill = `<span class="pill done" style="--c:var(--c-done)">${i.isQa?'Исправлено':'Выполнено'}</span>`; info = by; }
-  else if (e.kind==='st'){ const s = stageOf(e.to); pill = `<span class="pill" style="--c:${SC[s]}">${esc(ru(e.to))}</span>`; info = (e.from?esc(ru(e.from))+' → ':'')+e.chain.map(x=>esc(ru(x))).join(' → ')+(by?' · '+by:''); }
+  if (e.kind==='done'){ pill = `<span class="pill done" style="--c:var(--c-done)">${status}</span>`; info = by; }
+  else if (e.kind==='st'){ const s = stageOf(e.to); pill = `<span class="pill" style="--c:${SC[s]}">${status}</span>`; info = (e.from?esc(ru(e.from))+' → ':'')+e.chain.map(x=>esc(ru(x))).join(' → ')+(by?' · '+by:''); }
   else if (e.kind==='due'){
-    const lbl = !e.from ? 'Срок назначен' : !e.to ? 'Срок снят' : 'Срок изменён';
-    pill = `<span class="pill" style="--c:var(--c-wip)">${lbl}</span>`;
+    pill = `<span class="pill" style="--c:var(--c-wip)">${status}</span>`;
     info = !e.from ? `новый срок: ${dLong(e.to)}` : !e.to ? `был ${dLong(e.from)}` : `было ${dLong(e.from)} → стало ${dLong(e.to)}`;
     info += by?' · '+by:''; }
-  else if (e.kind==='new'){ pill = `<span class="pill" style="--c:var(--c-new);color:#06162a">Новая</span>`; info = (i.isQa?'заведена тестировщиками':'задача создана')+' · сейчас: '+esc(ru(i.st))+(i.who&&i.dept!==OUR?' · '+esc(i.who):''); }
-  else if (e.kind==='deadline'){ const over = i.d < TODAY_S; pill = `<span class="pill" style="--c:var(--c-blocked)">${over?'Срок прошёл':'Дедлайн'}</span>`; info = (over?'не закрыта · ':'')+'сейчас: '+esc(ru(i.st)); }
-  return `<div class="ev ${e.kind==='done'?'isdone':''}" data-sk="e:${esc(i.k)}:${e.kind}" data-open="${esc(i.k)}" style="${ani()}">${pill}<div class="evb"><div class="evt">${esc(i.title)}</div><div class="evm"><span>${esc(i.k)}</span>${iDept(i)}${i.dept===OUR?`<span class="asg ${i.who?'':'none'}">${PERSON}${i.who?esc(i.who):'Исполнитель не назначен'}</span>`:''}${info?`<span>${info}</span>`:''}</div></div></div>`;
+  else if (e.kind==='new'){ pill = `<span class="pill" style="--c:var(--c-new);color:#06162a">${status}</span>`; info = (i.isQa?'заведена тестировщиками':'задача создана')+' · сейчас: '+esc(ru(i.st)); }
+  else if (e.kind==='deadline'){ const over = i.d < TODAY_S; pill = `<span class="pill" style="--c:var(--c-blocked)">${status}</span>`; info = (over?'не закрыта · ':'')+'сейчас: '+esc(ru(i.st)); }
+   return `<div class="ev ${e.kind==='done'?'isdone':''}" data-sk="e:${esc(i.k)}:${e.kind}" data-open="${esc(i.k)}" style="${ani()}">${pill}<div class="evb"><div class="evt">${esc(i.title)}</div><div class="evm"><span>${esc(i.k)}</span>${iDept(i)}<span class="asg ${i.who?'':'none'}">${PERSON}${i.who?esc(i.who):'Исполнитель не назначен'}</span>${info?`<span>${info}</span>`:''}</div></div></div>`;
 }
-const MTAB = 'all';
+const MF = {status:'', person:'', sort:'date'};
+function monthStatus(e){
+  if (e.kind==='done') return e.i.isQa ? 'Исправлено' : 'Выполнено';
+  if (e.kind==='st') return ru(e.to);
+  if (e.kind==='due') return !e.from ? 'Срок назначен' : !e.to ? 'Срок снят' : 'Срок изменён';
+  if (e.kind==='deadline') return e.i.d < TODAY_S ? 'Срок прошёл' : 'Дедлайн';
+  return 'Новая';
+}
 function monthLadder(){
   const m = MONTH, y = +m.slice(0,4), mo = +m.slice(5,7);
   const n = new Date(y, mo, 0).getDate();
   const isCur = m===monthKey(0), isPast = m < monthKey(0);
   const today = TODAY.getDate();
   const evAll = monthEvents(m);
-  const total = Object.values(evAll).reduce((a,x)=>a+x.length,0);
-  const cnt = k => Object.values(evAll).flat().filter(e=>e.kind===k).length;
-  const nNew = cnt('new');
-  const isNew = MTAB==='new';
+  const allEvents = Object.values(evAll).flat();
+  const total = allEvents.length;
+  const cnt = k => allEvents.filter(e=>e.kind===k).length;
+  const statuses = [...new Set(allEvents.map(monthStatus))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const people = [...new Set(allEvents.map(e=>e.i.who).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
   const ev = {};
-  Object.entries(evAll).forEach(([d,l])=>{ const f = isNew ? l.filter(e=>e.kind==='new') : l; if (f.length) ev[d]=f; });
+  Object.entries(evAll).forEach(([d,l])=>{
+    const f = l.filter(e=>(!MF.status || monthStatus(e)===MF.status) && (!MF.person || (MF.person==='—' ? !e.i.who : e.i.who===MF.person)));
+    if (MF.sort==='status') f.sort((a,b)=>monthStatus(a).localeCompare(monthStatus(b),'ru') || a.i.title.localeCompare(b.i.title,'ru'));
+    if (MF.sort==='person') f.sort((a,b)=>Number(!a.i.who)-Number(!b.i.who) || (a.i.who||'').localeCompare(b.i.who||'','ru') || monthStatus(a).localeCompare(monthStatus(b),'ru'));
+    if (f.length) ev[d]=f;
+  });
+  const shown = Object.values(ev).reduce((sum,l)=>sum+l.length,0);
+  const filtered = !!(MF.status || MF.person);
   let rows = '', gap = null;
   const flush = ()=>{ if (!gap) return; const a=gap[0], b=gap[1]; const future = isCur ? a>today : !isPast;
-    rows += `<div class="row gap"><div class="d"></div><span class="p"></span><div class="gt">${a===b?a:a+'–'+b} ${MON_S[mo-1]} · ${isNew ? (future?'ещё впереди':'новых задач не было') : (future?'запланированных сроков нет':'без изменений')}</div></div>`; gap=null; };
-  for (let d=1; d<=n; d++){
+    rows += `<div class="row gap"><div class="d"></div><span class="p"></span><div class="gt">${a===b?a:a+'–'+b} ${MON_S[mo-1]} · ${filtered?'нет совпадений':(future?'запланированных сроков нет':'без изменений')}</div></div>`; gap=null; };
+  for (let d=1; d<=n && shown; d++){
     const key = m+'-'+String(d).padStart(2,'0');
     const list = ev[key];
     const here = isCur && d===today;
@@ -916,7 +942,14 @@ function monthLadder(){
       <div class="mtt"><h3>${mName}</h3><span>${isCur?'карта текущего месяца':isPast?'прошедший месяц':'будущий месяц'} · ${total} ${plural(total,'событие','события','событий')}${cnt('done')?` · выполнено ${cnt('done')}`:''}${cnt('deadline')?` · дедлайнов ${cnt('deadline')}`:''}</span></div>
       <button class="ib" data-mnav="1" aria-label="Следующий месяц"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       ${!isCur?`<button class="mnow" data-mnav="0">Сегодня</button>`:''}</div>
-    <div class="tl mtl">${rows}</div>
+    <div class="mfilters">
+      <label class="mfilter"><span>Статус события</span><select class="sel" id="mStatus"><option value="">Все статусы</option>${MF.status&&!statuses.includes(MF.status)?`<option value="${esc(MF.status)}" selected>${esc(MF.status)} · нет в месяце</option>`:''}${statuses.map(s=>`<option value="${esc(s)}" ${MF.status===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label>
+      <label class="mfilter"><span>Исполнитель</span><select class="sel" id="mPerson"><option value="">Все исполнители</option>${MF.person&&MF.person!=='—'&&!people.includes(MF.person)?`<option value="${esc(MF.person)}" selected>${esc(MF.person)} · нет в месяце</option>`:''}${people.map(p=>`<option value="${esc(p)}" ${MF.person===p?'selected':''}>${esc(p)}</option>`).join('')}<option value="—" ${MF.person==='—'?'selected':''}>Не назначен</option></select></label>
+      <label class="mfilter"><span>Порядок внутри дня</span><select class="sel" id="mSort"><option value="date" ${MF.sort==='date'?'selected':''}>По событиям</option><option value="status" ${MF.sort==='status'?'selected':''}>По статусу</option><option value="person" ${MF.sort==='person'?'selected':''}>По исполнителю</option></select></label>
+      ${filtered || MF.sort!=='date'?`<button class="mreset" data-mreset="1">Сбросить</button>`:''}
+    </div>
+    ${filtered?`<div class="mresults">Событий показано: ${shown} из ${total}</div>`:''}
+    ${shown?`<div class="tl mtl">${rows}</div>`:`<div class="mempty">${filtered?'В этом месяце событий по выбранным условиям нет.':'В этом месяце событий нет.'}</div>`}
   </div>`;
 }
 /* shine for done tasks: once per element, in order of appearance */
@@ -1509,6 +1542,22 @@ function openSync(){
 function setMsg(t, kind){ const m=document.getElementById('syncMsg'); if(m) m.innerHTML = t?`<div class="msg ${kind||''}">${esc(t)}</div>`:''; }
 
 /* ---------- events ---------- */
+function refreshMonth(focusId){
+  const box=document.querySelector('.month');
+  if (!box) return;
+  const tmp=document.createElement('div'); ANI=0; tmp.innerHTML=monthLadder();
+  const next=tmp.firstElementChild; next.style.animation='none'; box.replaceWith(next);
+  if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
+  watchShine();
+}
+document.addEventListener('change', e=>{
+  const {id, value} = e.target;
+  if (id==='mStatus') MF.status=value;
+  else if (id==='mPerson') MF.person=value;
+  else if (id==='mSort') MF.sort=value;
+  else return;
+  refreshMonth(id);
+});
 document.addEventListener('click', async e=>{
   const t = e.target;
   if (t.closest('[data-stop]')) return;
@@ -1530,8 +1579,8 @@ document.addEventListener('click', async e=>{
   if (t.closest('[data-publish]')) return doPublish();
   if (t.closest('[data-download]')) return doDownload();
   if (t.closest('[data-lockout]')) return lockOut();
-  const mt = t.closest('[data-mtab]'); if (mt){ MTAB = mt.dataset.mtab; const box=document.querySelector('.month'); if (box){ const tmp=document.createElement('div'); ANI=0; tmp.innerHTML=monthLadder(); const nb=tmp.firstElementChild; nb.style.animation='none'; box.replaceWith(nb); } watchShine(); return; }
-  const mn = t.closest('[data-mnav]'); if (mn){ const v=+mn.dataset.mnav; if (!v) MONTH = monthKey(0); else { const d=new Date(+MONTH.slice(0,4), +MONTH.slice(5,7)-1+v, 1); MONTH = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); } const box=document.querySelector('.month'); if (box){ const tmp=document.createElement('div'); ANI=0; tmp.innerHTML=monthLadder(); box.replaceWith(tmp.firstElementChild); } watchShine(); return; }
+  const mn = t.closest('[data-mnav]'); if (mn){ const v=+mn.dataset.mnav; if (!v) MONTH = monthKey(0); else { const d=new Date(+MONTH.slice(0,4), +MONTH.slice(5,7)-1+v, 1); MONTH = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); } refreshMonth(); return; }
+  if (t.closest('[data-mreset]')){ Object.assign(MF,{status:'',person:'',sort:'date'}); refreshMonth('mStatus'); return; }
   const ac = t.closest('[data-acc]'); if (ac){ const id=ac.dataset.acc; const box=document.querySelector(`[data-acc-box="${id}"]`); const on=!OPEN.has(id); on?OPEN.add(id):OPEN.delete(id); try{localStorage.setItem('cs409-open',JSON.stringify([...OPEN]));}catch(err){} if(box){ box.classList.toggle('on',on); ac.setAttribute('aria-expanded',on); box.querySelectorAll('.lr').forEach((r,k)=>{ r.style.animation='none'; r.offsetHeight; r.style.animation=''; r.style.setProperty('--i',Math.min(k,12)); }); } if (on) setTimeout(watchShine, 200); return; }
   const dc = t.closest('[data-dept]'); if (dc){ e.preventDefault(); e.stopPropagation(); const d = dc.dataset.dept; closeSheet(); const r = route(); if (r){ F.dept = (F.dept===d ? '' : d); expanded.clear(); render(); } else go('all', {dept:d}); return; }
   const au = t.closest('[data-author]'); if (au){ e.preventDefault(); e.stopPropagation(); const id = au.dataset.author; closeSheet(); if (route()==='qa'){ QF.author = QF.author===id ? '' : id; expanded.clear(); render(); } else goQa({author:id}); return; }
