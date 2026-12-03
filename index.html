@@ -929,8 +929,9 @@ function evHtml(e){
   return `<div class="ev ${done?'isdone':''}" data-sk="e:${esc(i.k)}:${e.kind}" data-open="${esc(i.k)}" style="${ani()}">${pill}<div class="evb"><div class="evt">${esc(i.title)}</div><div class="evm"><span>${esc(i.k)}</span>${iDept(i)}<span class="asg ${i.who?'':'none'}">${PERSON}${i.who?esc(i.who):'Исполнитель не назначен'}</span>${info?`<span>${info}</span>`:''}</div></div></div>`;
 }
 const MF = {eventStatuses:new Set(), taskStatuses:new Set(), person:'', dept:'', sort:'status', unique:false};
-const MONTH_PRIORITY_PEOPLE = ['Вышкварко Лев','Лебедева Надежда','Степанов Дмитрий','Красильникова Анастасия'];
+const MONTH_PRIORITY_PEOPLE = ['Вышкварко Лев','Лебедева Надежда','Степанов Виталий','Красильникова Анастасия'];
 const monthSelectedStatuses = () => MF.unique ? MF.taskStatuses : MF.eventStatuses;
+const compareMonthDepartments = (a,b) => Number(b===OUR)-Number(a===OUR) || a.localeCompare(b,'ru');
 function monthStatus(e){
   if (e.kind==='task') return e.i.st ? ru(e.i.st) : SL[e.i.stage];
   if (e.kind==='done') return e.i.isQa ? 'Исправлено' : 'Выполнено';
@@ -963,7 +964,7 @@ function monthLadder(statusOpen = false){
   const calendarItems = MF.unique ? Object.values(calendarDays).flat() : allEvents;
   const statuses = new Set(calendarItems.map(monthStatus));
   const selectedStatuses = monthSelectedStatuses();
-  const departments = [...new Set(allEvents.map(e=>e.i.dept))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const departments = [...new Set([OUR, ...allEvents.map(e=>e.i.dept)])].sort(compareMonthDepartments);
   const otherPeople = [...new Set(allEvents.map(e=>e.i.who).filter(Boolean))]
     .filter(person=>!MONTH_PRIORITY_PEOPLE.includes(person)).sort((a,b)=>a.localeCompare(b,'ru'));
   const people = [...MONTH_PRIORITY_PEOPLE, ...otherPeople];
@@ -976,7 +977,7 @@ function monthLadder(statusOpen = false){
     });
     if (MF.sort==='status') f.sort((a,b)=>monthStatus(a).localeCompare(monthStatus(b),'ru') || a.i.title.localeCompare(b.i.title,'ru'));
     if (MF.sort==='person') f.sort((a,b)=>Number(!a.i.who)-Number(!b.i.who) || (a.i.who||'').localeCompare(b.i.who||'','ru') || monthStatus(a).localeCompare(monthStatus(b),'ru'));
-    if (MF.sort==='dept') f.sort((a,b)=>a.i.dept.localeCompare(b.i.dept,'ru') || a.i.title.localeCompare(b.i.title,'ru'));
+    if (MF.sort==='dept') f.sort((a,b)=>compareMonthDepartments(a.i.dept,b.i.dept) || a.i.title.localeCompare(b.i.title,'ru'));
     if (f.length) ev[d]=f;
   });
   const shown = Object.values(ev).reduce((sum,l)=>sum+l.length,0);
