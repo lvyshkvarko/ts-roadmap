@@ -1036,24 +1036,35 @@ function monthLadder(statusOpen = false){
     ${shown?`<div class="tl mtl">${rows}</div>`:`<div class="mempty">В этом месяце ${itemLabel}${filtered?' по выбранным условиям':''} нет.</div>`}
   </div>`;
 }
+const MONTH_REPORT_BUG_DETAILS = {
+  'BR-32162':', из-за которой у игроков в случайный момент снижалась законопослушность',
+  'BR-25097':' во внутреннем инструменте, из-за которой команда /ireset не удаляла скин игрока',
+  'BR-31140':', из-за которой игрок не мог переключаться между своими бизнесами в диалоговом окне /business',
+  'BR-34026':' в авторизации 2.0, из-за которой не засчитывался статус привязки социальных сетей'
+};
 function monthReportEntry(issue){
   const fromQa = issue.isQa || Boolean(DATA.qby[issue.k]);
   const bug = fromQa || /\bbug\b|ошибка|недоработка|дефект/i.test(issue.t || '');
-  const status = (issue.st && ru(issue.st)) || SL[issue.stage];
   let title = issue.title || issue.k;
   const prefix = title.match(/^([A-Za-z][A-Za-z ]*)\s*:\s*/);
   if (prefix && Object.hasOwn(DEPT_PREFIX, prefix[1].trim().toLowerCase())) title = title.slice(prefix[0].length);
   title = (title.trim().replace(/\.+$/, '') || issue.k).replace(/«([^»]+)»/g, '„$1“');
 
-  const subject = ` «${title}».`;
+  let tail = ` «${title}».`;
+  if (bug){
+    const description = MONTH_REPORT_BUG_DETAILS[issue.k];
+    if (description) tail = `${description}.`;
+    else if (/^(?:Не (?:работает|отображается|засчитывается|удаляется|удаляются|начисляется|сохраняется|открывается)|(?:Игрок|Игроки|Пользователь) не (?:может|могут)|Нельзя)\s/iu.test(title)){
+      tail = `, из-за которой ${title[0].toLocaleLowerCase('ru')}${title.slice(1)}.`;
+    }
+  }
   const url = JIRA + encodeURIComponent(issue.k);
   if (issue.stage==='done'){
-    if (!bug) return {lead:'Выполнена ', link:'задача', tail:subject, url};
-    return {lead:fromQa?'Передана и исправлена ':'Исправлена ', link:'недоработка', tail:subject, url};
+    if (!bug) return {lead:'Выполнена ', link:'задача', tail, url};
+    return {lead:fromQa?'Передана и исправлена ':'Исправлена ', link:'недоработка', tail, url};
   }
-  const tail = `${subject} Текущий статус — «${status}».`;
   if (fromQa) return {lead:'Передана ', link:'недоработка', tail, url};
-  return {lead:'', link:bug?'Недоработка':'Задача', tail, url};
+  return {lead:'Зафиксирована ', link:bug?'недоработка':'задача', tail, url};
 }
 async function writeMonthReport(html, plain){
   if (typeof ClipboardItem==='function' && navigator.clipboard?.write){
