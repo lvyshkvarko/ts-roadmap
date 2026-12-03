@@ -274,8 +274,9 @@ html.noscroll,html.noscroll body{overflow:hidden}
 .mtt h3{margin:0;font-size:21px;font-weight:800;letter-spacing:-.015em}
 .mtt span{font-size:13.5px;color:var(--muted)}
 .mnow{color:var(--accent);font-weight:600;font-size:14px;margin-left:4px}
-.mfilters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:18px 0 4px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.mfilter{display:flex;flex-direction:column;gap:5px;min-width:150px;flex:1}
+.month{container-type:inline-size}
+.mfilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:10px;margin:18px 0 4px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.mfilter{display:flex;flex-direction:column;gap:5px;min-width:0}
 .mfilter span{font-size:12px;font-weight:600;color:var(--muted)}
 .mfilter .sel{width:100%;min-height:42px;padding:8px 11px;background:var(--card2);border-radius:10px;font-size:14px}
 .mfilter .sel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -291,9 +292,17 @@ html.noscroll,html.noscroll body{overflow:hidden}
 .mstatus-option input{margin:0;flex:none;accent-color:var(--accent)}
 .mfilter .mstatus-option span{font-size:13px;font-weight:400;color:var(--fg)}
 .mstatus-empty{padding:8px}
-.mreset{min-height:42px;padding:8px 10px;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
+.mfilter-actions{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.munique{position:relative;display:flex;align-items:center;gap:6px;font-size:14px}
+.munique label{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
+.munique input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.mhelp{width:28px;height:32px;color:var(--muted);font-weight:600}
+.mhelp-tip{display:none;position:absolute;top:100%;left:0;z-index:6;width:min(300px,calc(100cqw - 4px));padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card2);box-shadow:0 10px 28px #0006;font-size:13px}
+.mhelp-wrap:hover .mhelp-tip,.mhelp-wrap:focus-within .mhelp-tip{display:block}
+.mreset{min-height:34px;padding:4px 0;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
 .mreset:hover{text-decoration:underline}
 .mresults{font-size:13px;color:var(--muted);margin:10px 0 0}
+@container (max-width:590px){.mfilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mtl{margin-top:14px}
 .mtabs{display:flex;gap:6px;justify-content:center;margin:12px 0 2px}
 .mtabs button{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;font-size:14.5px;font-weight:600;color:var(--muted);background:var(--card2);border:1px solid transparent;transition:background .15s,color .15s}
@@ -451,8 +460,6 @@ html.noscroll,html.noscroll body{overflow:hidden}
 @media (max-width:1000px){ .home{grid-template-columns:minmax(0,1fr)} .stats{grid-template-columns:repeat(3,1fr)} }
 @media (max-width:640px){
   .month{padding:14px 10px 6px}
-  .mfilter{min-width:calc(50% - 5px)}
-  .mfilter-sort{min-width:100%}
   .mreset{margin-left:auto}
   .mtl::before{left:61px}
   .mtl .row{grid-template-columns:48px 28px 1fr}
@@ -884,14 +891,34 @@ function monthEvents(m){
   Object.values(days).forEach(a=>a.sort((x,y)=>ORD[x.kind]-ORD[y.kind]));
   return days;
 }
+function latestMonthTasks(days){
+  const latest = new Map();
+  for (const date of Object.keys(days).sort()){
+    for (const event of days[date]){
+      const previous = latest.get(event.i.k);
+      if (event.kind==='deadline' && previous && previous.event.kind!=='deadline') continue;
+      latest.set(event.i.k, {date, event});
+    }
+  }
+  const result = {};
+  for (const {date, event} of latest.values()){
+    (result[date] ||= []).push({i:event.i, kind:'task', atDeadline:event.kind==='deadline'});
+  }
+  return result;
+}
 function evHtml(e){
   const i = e.i;
   const status = esc(monthStatus(e));
+  const done = e.kind==='done' || (e.kind==='task' && i.stage==='done');
   let pill = '', info = '';
   // кто менял: без исполнителя, если он уже показан рядом
   const others = (e.who||'').split(', ').filter(n=>n && n!==i.who);
   const by = others.length ? (i.dept===OUR ? 'изменил(а): ' : '')+esc(others.join(', ')) : '';
-  if (e.kind==='done'){ pill = `<span class="pill done" style="--c:var(--c-done)">${status}</span>`; info = by; }
+  if (e.kind==='task'){
+    pill = `<span class="pill ${done?'done':''}" style="--c:${SC[i.stage]}">${status}</span>`;
+    if (e.atDeadline) info = 'Дедлайн';
+  }
+  else if (e.kind==='done'){ pill = `<span class="pill done" style="--c:var(--c-done)">${status}</span>`; info = by; }
   else if (e.kind==='st'){ const s = stageOf(e.to); pill = `<span class="pill" style="--c:${SC[s]}">${status}</span>`; info = (e.from?esc(ru(e.from))+' → ':'')+e.chain.map(x=>esc(ru(x))).join(' → ')+(by?' · '+by:''); }
   else if (e.kind==='due'){
     pill = `<span class="pill" style="--c:var(--c-wip)">${status}</span>`;
@@ -899,11 +926,13 @@ function evHtml(e){
     info += by?' · '+by:''; }
   else if (e.kind==='new'){ pill = `<span class="pill" style="--c:var(--c-new);color:#06162a">${status}</span>`; info = (i.isQa?'заведена тестировщиками':'задача создана')+' · сейчас: '+esc(ru(i.st)); }
   else if (e.kind==='deadline'){ const over = i.d < TODAY_S; pill = `<span class="pill" style="--c:var(--c-blocked)">${status}</span>`; info = (over?'не закрыта · ':'')+'сейчас: '+esc(ru(i.st)); }
-   return `<div class="ev ${e.kind==='done'?'isdone':''}" data-sk="e:${esc(i.k)}:${e.kind}" data-open="${esc(i.k)}" style="${ani()}">${pill}<div class="evb"><div class="evt">${esc(i.title)}</div><div class="evm"><span>${esc(i.k)}</span>${iDept(i)}<span class="asg ${i.who?'':'none'}">${PERSON}${i.who?esc(i.who):'Исполнитель не назначен'}</span>${info?`<span>${info}</span>`:''}</div></div></div>`;
+  return `<div class="ev ${done?'isdone':''}" data-sk="e:${esc(i.k)}:${e.kind}" data-open="${esc(i.k)}" style="${ani()}">${pill}<div class="evb"><div class="evt">${esc(i.title)}</div><div class="evm"><span>${esc(i.k)}</span>${iDept(i)}<span class="asg ${i.who?'':'none'}">${PERSON}${i.who?esc(i.who):'Исполнитель не назначен'}</span>${info?`<span>${info}</span>`:''}</div></div></div>`;
 }
-const MF = {statuses:new Set(), person:'', sort:'status'};
+const MF = {eventStatuses:new Set(), taskStatuses:new Set(), person:'', dept:'', sort:'status', unique:false};
 const MONTH_PRIORITY_PEOPLE = ['Вышкварко Лев','Лебедева Надежда','Степанов Дмитрий','Красильникова Анастасия'];
+const monthSelectedStatuses = () => MF.unique ? MF.taskStatuses : MF.eventStatuses;
 function monthStatus(e){
+  if (e.kind==='task') return e.i.st ? ru(e.i.st) : SL[e.i.stage];
   if (e.kind==='done') return e.i.isQa ? 'Исправлено' : 'Выполнено';
   if (e.kind==='st') return ru(e.to);
   if (e.kind==='due') return !e.from ? 'Срок назначен' : !e.to ? 'Срок снят' : 'Срок изменён';
@@ -911,11 +940,12 @@ function monthStatus(e){
   return 'Новая';
 }
 function monthStatusFilter(monthStatuses, open){
-  const statuses = [...new Set([...monthStatuses, ...MF.statuses])].sort((a,b)=>a.localeCompare(b,'ru'));
-  const count = MF.statuses.size;
-  const value = count===0 ? 'Все статусы' : count===1 ? [...MF.statuses][0] : `Выбрано: ${count}`;
-  const options = statuses.map((status, index)=>`<label class="mstatus-option"><input type="checkbox" id="mStatus-${index}" data-month-status value="${esc(status)}" ${MF.statuses.has(status)?'checked':''}><span>${esc(status)}${monthStatuses.has(status)?'':' · нет в месяце'}</span></label>`).join('');
-  return `<div class="mfilter"><span id="mStatusLabel">Статус события</span><details class="mstatus" ${open?'open':''}>
+  const selected = monthSelectedStatuses();
+  const statuses = [...new Set([...monthStatuses, ...selected])].sort((a,b)=>a.localeCompare(b,'ru'));
+  const count = selected.size;
+  const value = count===0 ? 'Все статусы' : count===1 ? [...selected][0] : `Выбрано: ${count}`;
+  const options = statuses.map((status, index)=>`<label class="mstatus-option"><input type="checkbox" id="mStatus-${index}" data-month-status value="${esc(status)}" ${selected.has(status)?'checked':''}><span>${esc(status)}${monthStatuses.has(status)?'':' · нет в месяце'}</span></label>`).join('');
+  return `<div class="mfilter"><span id="mStatusLabel">${MF.unique?'Статус задачи':'Статус события'}</span><details class="mstatus" ${open?'open':''}>
     <summary class="sel" id="mStatus" aria-labelledby="mStatusLabel mStatusValue"><span class="mstatus-value" id="mStatusValue">${esc(value)}</span></summary>
     <div class="mstatus-list" role="group" aria-labelledby="mStatusLabel">${options || '<div class="mstatus-empty">В этом месяце нет статусов</div>'}</div>
   </details></div>`;
@@ -929,19 +959,29 @@ function monthLadder(statusOpen = false){
   const allEvents = Object.values(evAll).flat();
   const total = allEvents.length;
   const cnt = k => allEvents.filter(e=>e.kind===k).length;
-  const statuses = new Set(allEvents.map(monthStatus));
+  const calendarDays = MF.unique ? latestMonthTasks(evAll) : evAll;
+  const calendarItems = MF.unique ? Object.values(calendarDays).flat() : allEvents;
+  const statuses = new Set(calendarItems.map(monthStatus));
+  const selectedStatuses = monthSelectedStatuses();
+  const departments = [...new Set(allEvents.map(e=>e.i.dept))].sort((a,b)=>a.localeCompare(b,'ru'));
   const otherPeople = [...new Set(allEvents.map(e=>e.i.who).filter(Boolean))]
     .filter(person=>!MONTH_PRIORITY_PEOPLE.includes(person)).sort((a,b)=>a.localeCompare(b,'ru'));
   const people = [...MONTH_PRIORITY_PEOPLE, ...otherPeople];
   const ev = {};
-  Object.entries(evAll).forEach(([d,l])=>{
-    const f = l.filter(e=>(!MF.statuses.size || MF.statuses.has(monthStatus(e))) && (!MF.person || (MF.person==='—' ? !e.i.who : e.i.who===MF.person)));
+  Object.entries(calendarDays).forEach(([d,l])=>{
+    const f = l.filter(e=>{
+      if (selectedStatuses.size && !selectedStatuses.has(monthStatus(e))) return false;
+      if (MF.dept && e.i.dept!==MF.dept) return false;
+      return !MF.person || (MF.person==='—' ? !e.i.who : e.i.who===MF.person);
+    });
     if (MF.sort==='status') f.sort((a,b)=>monthStatus(a).localeCompare(monthStatus(b),'ru') || a.i.title.localeCompare(b.i.title,'ru'));
     if (MF.sort==='person') f.sort((a,b)=>Number(!a.i.who)-Number(!b.i.who) || (a.i.who||'').localeCompare(b.i.who||'','ru') || monthStatus(a).localeCompare(monthStatus(b),'ru'));
+    if (MF.sort==='dept') f.sort((a,b)=>a.i.dept.localeCompare(b.i.dept,'ru') || a.i.title.localeCompare(b.i.title,'ru'));
     if (f.length) ev[d]=f;
   });
   const shown = Object.values(ev).reduce((sum,l)=>sum+l.length,0);
-  const filtered = !!(MF.statuses.size || MF.person);
+  const filtered = !!(selectedStatuses.size || MF.person || MF.dept);
+  const itemLabel = MF.unique ? 'задач' : 'событий';
   let rows = '', gap = null;
   const flush = ()=>{ if (!gap) return; const a=gap[0], b=gap[1]; const future = isCur ? a>today : !isPast;
     rows += `<div class="row gap"><div class="d"></div><span class="p"></span><div class="gt">${a===b?a:a+'–'+b} ${MON_S[mo-1]} · ${filtered?'нет совпадений':(future?'запланированных сроков нет':'без изменений')}</div></div>`; gap=null; };
@@ -956,7 +996,7 @@ function monthLadder(statusOpen = false){
     if (list){
       const PRIO_K = ['done','deadline','st','due','new'];
       const top = PRIO_K.map(k=>list.find(e=>e.kind===k)).find(Boolean) || list[0];
-      const col = top.kind==='done'?'var(--c-done)':top.kind==='deadline'?'var(--c-blocked)':top.kind==='due'?'var(--c-wip)':top.kind==='st'?SC[stageOf(top.to)]:'var(--c-new)';
+      const col = top.kind==='task'?SC[top.i.stage]:top.kind==='done'?'var(--c-done)':top.kind==='deadline'?'var(--c-blocked)':top.kind==='due'?'var(--c-wip)':top.kind==='st'?SC[stageOf(top.to)]:'var(--c-new)';
       rows += `<div class="row mday" style="--c:${col}"><div class="d">${here?'':`<b>${d}</b><span>${wd}</span>`}</div><span class="p ${here?'none':''}"></span><div class="evs">${list.map(evHtml).join('')}</div></div>`;
     }
   }
@@ -970,11 +1010,18 @@ function monthLadder(statusOpen = false){
     <div class="mfilters">
       ${monthStatusFilter(statuses, statusOpen)}
       <label class="mfilter"><span>Исполнитель</span><select class="sel" id="mPerson"><option value="">Все исполнители</option>${people.map(p=>`<option value="${esc(p)}" ${MF.person===p?'selected':''}>${esc(p)}</option>`).join('')}${MF.person&&MF.person!=='—'&&!people.includes(MF.person)?`<option value="${esc(MF.person)}" selected>${esc(MF.person)} · нет в месяце</option>`:''}<option value="—" ${MF.person==='—'?'selected':''}>Не назначен</option></select></label>
-      <label class="mfilter mfilter-sort"><span>Порядок внутри дня</span><select class="sel" id="mSort"><option value="status" ${MF.sort==='status'?'selected':''}>По статусу</option><option value="person" ${MF.sort==='person'?'selected':''}>По исполнителю</option></select></label>
-      ${filtered || MF.sort!=='status'?`<button class="mreset" data-mreset="1">Сбросить</button>`:''}
+      <label class="mfilter"><span>Отдел</span><select class="sel" id="mDept"><option value="">Все отделы</option>${departments.map(dept=>`<option value="${esc(dept)}" ${MF.dept===dept?'selected':''}>${esc(dept)}</option>`).join('')}${MF.dept&&!departments.includes(MF.dept)?`<option value="${esc(MF.dept)}" selected>${esc(MF.dept)} · нет в месяце</option>`:''}</select></label>
+      <label class="mfilter"><span>Порядок внутри дня</span><select class="sel" id="mSort"><option value="status" ${MF.sort==='status'?'selected':''}>По статусу</option><option value="person" ${MF.sort==='person'?'selected':''}>По исполнителю</option><option value="dept" ${MF.sort==='dept'?'selected':''}>По отделу</option></select></label>
+      <div class="mfilter-actions">
+        <div class="munique">
+          <label><input type="checkbox" id="mUnique" ${MF.unique?'checked':''}>Убрать дубли задач</label>
+          <span class="mhelp-wrap"><button class="mhelp" type="button" aria-label="Как убираются дубли" aria-describedby="mUniqueTip">ⓘ</button><span class="mhelp-tip" id="mUniqueTip" role="tooltip">В выбранном месяце каждая задача будет показана один раз, у даты её последнего действия. В карточке будет текущий статус из Jira. Если действий за месяц не было, карточка появится у дедлайна.</span></span>
+        </div>
+        ${filtered || MF.unique || MF.sort!=='status'?`<button class="mreset" data-mreset="1">Сбросить</button>`:''}
+      </div>
     </div>
-    ${filtered?`<div class="mresults">Событий показано: ${shown} из ${total}</div>`:''}
-    ${shown?`<div class="tl mtl">${rows}</div>`:`<div class="mempty">${filtered?'В этом месяце событий по выбранным условиям нет.':'В этом месяце событий нет.'}</div>`}
+    ${filtered || MF.unique ? `<div class="mresults">Показано ${itemLabel}: ${shown}${filtered?` из ${calendarItems.length}`:''}</div>` : ''}
+    ${shown?`<div class="tl mtl">${rows}</div>`:`<div class="mempty">В этом месяце ${itemLabel}${filtered?' по выбранным условиям':''} нет.</div>`}
   </div>`;
 }
 /* shine for done tasks: once per element, in order of appearance */
@@ -1580,13 +1627,16 @@ function refreshMonth(focusId, statusOpen = false){
 document.addEventListener('change', e=>{
   const {id, value, checked} = e.target;
   if (e.target.matches('[data-month-status]')){
-    if (checked) MF.statuses.add(value);
-    else MF.statuses.delete(value);
+    const selected = monthSelectedStatuses();
+    if (checked) selected.add(value);
+    else selected.delete(value);
     refreshMonth(id, true);
     return;
   }
   if (id==='mPerson') MF.person=value;
+  else if (id==='mDept') MF.dept=value;
   else if (id==='mSort') MF.sort=value;
+  else if (id==='mUnique') MF.unique=checked;
   else return;
   refreshMonth(id);
 });
@@ -1620,7 +1670,13 @@ document.addEventListener('click', async e=>{
   if (t.closest('[data-download]')) return doDownload();
   if (t.closest('[data-lockout]')) return lockOut();
   const mn = t.closest('[data-mnav]'); if (mn){ const v=+mn.dataset.mnav; if (!v) MONTH = monthKey(0); else { const d=new Date(+MONTH.slice(0,4), +MONTH.slice(5,7)-1+v, 1); MONTH = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); } refreshMonth(); return; }
-  if (t.closest('[data-mreset]')){ MF.statuses.clear(); Object.assign(MF,{person:'',sort:'status'}); refreshMonth('mStatus'); return; }
+  if (t.closest('[data-mreset]')){
+    MF.eventStatuses.clear();
+    MF.taskStatuses.clear();
+    Object.assign(MF,{person:'',dept:'',sort:'status',unique:false});
+    refreshMonth('mStatus');
+    return;
+  }
   const ac = t.closest('[data-acc]'); if (ac){ const id=ac.dataset.acc; const box=document.querySelector(`[data-acc-box="${id}"]`); const on=!OPEN.has(id); on?OPEN.add(id):OPEN.delete(id); try{localStorage.setItem('cs409-open',JSON.stringify([...OPEN]));}catch(err){} if(box){ box.classList.toggle('on',on); ac.setAttribute('aria-expanded',on); box.querySelectorAll('.lr').forEach((r,k)=>{ r.style.animation='none'; r.offsetHeight; r.style.animation=''; r.style.setProperty('--i',Math.min(k,12)); }); } if (on) setTimeout(watchShine, 200); return; }
   const dc = t.closest('[data-dept]'); if (dc){ e.preventDefault(); e.stopPropagation(); const d = dc.dataset.dept; closeSheet(); const r = route(); if (r){ F.dept = (F.dept===d ? '' : d); expanded.clear(); render(); } else go('all', {dept:d}); return; }
   const au = t.closest('[data-author]'); if (au){ e.preventDefault(); e.stopPropagation(); const id = au.dataset.author; closeSheet(); if (route()==='qa'){ QF.author = QF.author===id ? '' : id; expanded.clear(); render(); } else goQa({author:id}); return; }
