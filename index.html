@@ -301,7 +301,12 @@ html.noscroll,html.noscroll body{overflow:hidden}
 .mhelp-wrap:hover .mhelp-tip,.mhelp-wrap:focus-within .mhelp-tip{display:block}
 .mreset{min-height:34px;padding:4px 0;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
 .mreset:hover{text-decoration:underline}
+.mreport-actions{display:flex;align-items:center;gap:12px;margin-left:auto}
+.mreport-copy{min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--accent);font-size:13px;font-weight:600}
+.mreport-copy:hover:not(:disabled){border-color:var(--accent)}
+.mreport-copy:disabled{opacity:.45;cursor:default}
 .mresults{font-size:13px;color:var(--muted);margin:10px 0 0}
+.mreport-feedback:empty{margin:0}
 @container (max-width:590px){.mfilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mtl{margin-top:14px}
 .mtabs{display:flex;gap:6px;justify-content:center;margin:12px 0 2px}
@@ -1018,12 +1023,81 @@ function monthLadder(statusOpen = false){
           <label><input type="checkbox" id="mUnique" ${MF.unique?'checked':''}>Убрать дубли задач</label>
           <span class="mhelp-wrap"><button class="mhelp" type="button" aria-label="Как убираются дубли" aria-describedby="mUniqueTip">ⓘ</button><span class="mhelp-tip" id="mUniqueTip" role="tooltip">В выбранном месяце каждая задача будет показана один раз, у даты её последнего действия. В карточке будет текущий статус из Jira. Если действий за месяц не было, карточка появится у дедлайна.</span></span>
         </div>
-        ${filtered || MF.unique || MF.sort!=='status'?`<button class="mreset" data-mreset="1">Сбросить</button>`:''}
+        <div class="mreport-actions">
+          ${filtered || MF.unique || MF.sort!=='status'?`<button class="mreset" data-mreset="1">Сбросить</button>`:''}
+          <button class="mreport-copy" data-mreport ${shown?'':'disabled'}>Скопировать для отчёта</button>
+        </div>
       </div>
     </div>
+    <div class="mresults mreport-feedback" role="status"></div>
     ${filtered || MF.unique ? `<div class="mresults">Показано ${itemLabel}: ${shown}${filtered?` из ${calendarItems.length}`:''}</div>` : ''}
     ${shown?`<div class="tl mtl">${rows}</div>`:`<div class="mempty">В этом месяце ${itemLabel}${filtered?' по выбранным условиям':''} нет.</div>`}
   </div>`;
+}
+function monthReportEntry(issue){
+  const fromQa = issue.isQa || Boolean(DATA.qby[issue.k]);
+  const bug = fromQa || /\bbug\b|ошибка|недоработка|дефект/i.test(issue.t || '');
+  const status = (issue.st && ru(issue.st)) || SL[issue.stage];
+  let title = issue.title || issue.k;
+  const prefix = title.match(/^([A-Za-z][A-Za-z ]*)\s*:\s*/);
+  if (prefix && Object.hasOwn(DEPT_PREFIX, prefix[1].trim().toLowerCase())) title = title.slice(prefix[0].length);
+  title = (title.trim().replace(/\.+$/, '') || issue.k).replace(/«([^»]+)»/g, '„$1“');
+
+  const subject = ` «${title}».`;
+  const url = JIRA + encodeURIComponent(issue.k);
+  if (issue.stage==='done'){
+    if (!bug) return {lead:'Выполнена ', link:'задача', tail:subject, url};
+    return {lead:fromQa?'Передана и исправлена ':'Исправлена ', link:'недоработка', tail:subject, url};
+  }
+  const tail = `${subject} Текущий статус — «${status}».`;
+  if (fromQa) return {lead:'Передана ', link:'недоработка', tail, url};
+  return {lead:'', link:bug?'Недоработка':'Задача', tail, url};
+}
+async function writeMonthReport(html, plain){
+  if (typeof ClipboardItem==='function' && navigator.clipboard?.write){
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html':new Blob([html], {type:'text/html'}),
+        'text/plain':new Blob([plain], {type:'text/plain'})
+      })]);
+      return;
+    } catch (error) { /* Попробовать обычную команду копирования. */ }
+  }
+  let copied = false;
+  function setReportClipboard(event){
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.clipboardData.setData('text/html', html);
+    event.clipboardData.setData('text/plain', plain);
+    copied = true;
+  }
+  document.addEventListener('copy', setReportClipboard);
+  try {
+    if (!document.execCommand('copy') || !copied) throw new Error('Не удалось записать отчёт в буфер обмена');
+  } finally {
+    document.removeEventListener('copy', setReportClipboard);
+  }
+}
+async function copyMonthReport(button){
+  if (button.getAttribute('aria-busy')==='true') return;
+  const month = button.closest('.month');
+  const feedback = month.querySelector('.mreport-feedback');
+  const keys = new Set([...month.querySelectorAll('.ev[data-open]')].map(card=>card.dataset.open));
+  const entries = [...keys].map(key=>DATA.by[key] || DATA.qby[key]).filter(Boolean).map(monthReportEntry);
+  if (!entries.length) return;
+  const html = `<ul>${entries.map(({lead,link,tail,url})=>`<li>${esc(lead)}<a href="${esc(url)}">${esc(link)}</a>${esc(tail)}</li>`).join('')}</ul>`;
+  const plain = entries.map(({lead,link,tail,url})=>`- ${lead}${link}${tail} ${url}`).join('\n');
+  button.setAttribute('aria-busy', 'true');
+  feedback.textContent = '';
+  try {
+    await writeMonthReport(html, plain);
+    const count = entries.length;
+    feedback.textContent = `Отчёт скопирован (${count} ${plural(count,'задача','задачи','задач')}). Можно вставить в Word.`;
+  } catch (error) {
+    feedback.textContent = 'Не удалось скопировать отчёт. Проверьте доступ к буферу обмена.';
+  } finally {
+    button.removeAttribute('aria-busy');
+  }
 }
 /* shine for done tasks: once per element, in order of appearance */
 const SHONE = new Set(); const SHQ = []; let SHBUSY = false;
@@ -1670,6 +1744,8 @@ document.addEventListener('click', async e=>{
   if (t.closest('[data-publish]')) return doPublish();
   if (t.closest('[data-download]')) return doDownload();
   if (t.closest('[data-lockout]')) return lockOut();
+  const monthReport = t.closest('[data-mreport]');
+  if (monthReport) return copyMonthReport(monthReport);
   const mn = t.closest('[data-mnav]'); if (mn){ const v=+mn.dataset.mnav; if (!v) MONTH = monthKey(0); else { const d=new Date(+MONTH.slice(0,4), +MONTH.slice(5,7)-1+v, 1); MONTH = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); } refreshMonth(); return; }
   if (t.closest('[data-mreset]')){
     MF.eventStatuses.clear();
