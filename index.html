@@ -302,8 +302,10 @@ html.noscroll,html.noscroll body{overflow:hidden}
 .mreset{min-height:34px;padding:4px 0;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
 .mreset:hover{text-decoration:underline}
 .mreport-actions{display:flex;align-items:center;gap:12px;margin-left:auto}
-.mreport-copy{min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--accent);font-size:13px;font-weight:600}
-.mreport-copy:hover:not(:disabled){border-color:var(--accent)}
+.mreport-copy{display:grid;place-items:center;width:30px;height:32px;border-radius:8px;color:color-mix(in srgb,var(--muted) 55%,var(--faint));transition:color .15s,background .15s}
+.mreport-copy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mreport-copy:hover:not(:disabled),.mreport-copy:focus-visible{color:var(--fg);background:var(--card2)}
+.mreport-copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mreport-copy:disabled{opacity:.45;cursor:default}
 .mresults{font-size:13px;color:var(--muted);margin:10px 0 0}
 .mreport-feedback:empty{margin:0}
@@ -1025,7 +1027,7 @@ function monthLadder(statusOpen = false){
         </div>
         <div class="mreport-actions">
           ${filtered || MF.unique || MF.sort!=='status'?`<button class="mreset" data-mreset="1">Сбросить</button>`:''}
-          <button class="mreport-copy" data-mreport ${shown?'':'disabled'}>Скопировать для отчёта</button>
+          <button class="mreport-copy" type="button" data-mreport aria-label="Скопировать для отчёта" title="Скопировать для отчёта" ${shown?'':'disabled'}>${ico('link')}</button>
         </div>
       </div>
     </div>
